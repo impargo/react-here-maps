@@ -136,8 +136,33 @@ export const Marker: FC<MarkerProps> = ({
   }, [marker, data])
 
   useEffect(() => {
-    if (bitmap) {
-      marker?.setIcon(getMarkerIcon(bitmap, anchor))
+    if (!(marker instanceof H.map.Marker) || !bitmap) {
+      return
+    }
+
+    const nextIcon = getMarkerIcon(bitmap, anchor)
+    if (marker.getIcon() === nextIcon) {
+      return
+    }
+
+    if (nextIcon.getState() === H.map.Icon.State.READY) {
+      marker.setIcon(nextIcon)
+      return
+    }
+
+    // Avoid swapping a mounted marker to a LOADING icon: in HERE JS 3.2 HARP,
+    // removing a marker while its icon is not READY leaves it orphaned on the map.
+    if (nextIcon.getState() === H.map.Icon.State.LOADING) {
+      const onStateChange = () => {
+        if (nextIcon.getState() === H.map.Icon.State.READY) {
+          nextIcon.removeEventListener('statechange', onStateChange)
+          marker.setIcon(nextIcon)
+        }
+      }
+      nextIcon.addEventListener('statechange', onStateChange)
+      return () => {
+        nextIcon.removeEventListener('statechange', onStateChange)
+      }
     }
   }, [marker, bitmap, anchor])
 
